@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teletalk Photo & Signature Resizer</title>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #f4f7f6; padding: 20px; display: flex; justify-content: center; }
+       .box { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); width: 100%; max-width: 500px; text-align: center; }
+       .upload-area { border: 2px dashed #007bff; padding: 20px; margin-bottom: 20px; cursor: pointer; background: #f0f7ff; }
+        #wrapper { width: 100%; max-height: 400px; display: none; margin-bottom: 20px; overflow: hidden; }
+        img { max-width: 100%; display: block; }
+       .btn-group { display: flex; gap: 10px; justify-content: center; }
+        button { padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; }
+       .btn-photo { background: #28a745; }
+       .btn-sign { background: #ff9f43; }
+       .download-link { display: inline-block; margin-top: 20px; background: #007bff; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; }
+        #status { margin-top: 15px; font-weight: bold; color: #333; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2>Teletalk Image Resizer</h2>
+    
+    <div class="upload-area" onclick="document.getElementById('imageInput').click()">
+        ক্লিক করে ছবি বা স্বাক্ষর সিলেক্ট করুন
+        <input type="file" id="imageInput" accept="image/*" style="display:none">
+    </div>
+
+    <div id="wrapper">
+        <img id="imagePreview">
+    </div>
+
+    <div class="btn-group">
+        <button class="btn-photo" id="photoBtn">ফটো (300x300)</button>
+        <button class="btn-sign" id="signBtn">স্বাক্ষর (300x80)</button>
+    </div>
+
+    <div id="status"></div>
+    <div id="result"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+
+<script>
+    let cropper;
+    const imageInput = document.getElementById('imageInput');
+    const imagePreview = document.getElementById('imagePreview');
+    const wrapper = document.getElementById('wrapper');
+    const status = document.getElementById('status');
+    const result = document.getElementById('result');
+
+    // ১. ছবি আপলোড লজিক (এরর ফিক্স করা হয়েছে)
+    imageInput.onchange = function(e) {
+        const files = e.target.files;
+        if (files && files.length > 0) {
+            const file = files; // আপনার এখানে ভুল হচ্ছিল,  দিতে হয়
+            
+            status.innerText = "ছবি লোড হচ্ছে...";
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                imagePreview.src = event.target.result;
+                wrapper.style.display = 'block';
+
+                // ছবি পুরোপুরি ব্রাউজারে আসার পর ক্রপার চালু হবে
+                imagePreview.onload = function() {
+                    if (cropper) cropper.destroy();
+                    cropper = new Cropper(imagePreview, {
+                        viewMode: 2,
+                        dragMode: 'move',
+                        autoCropArea: 1,
+                        checkOrientation: true
+                    });
+                    status.innerText = "সফলভাবে লোড হয়েছে। এখন সাইজ বাটনে ক্লিক করুন।";
+                };
+            };
+            reader.readAsDataURL(file); // এখানে ফাইল অবজেক্ট পাঠানো হচ্ছে
+        }
+    };
+
+    // ২. রিসাইজ এবং কমপ্রেশন (Teletalk এর নিয়ম অনুযায়ী) [1, 2]
+    async function resizeImage(width, height, maxKb) {
+        if (!cropper) return alert("আগে একটি ছবি সিলেক্ট করুন!");
+
+        status.innerText = "প্রসেসিং হচ্ছে...";
+        result.innerHTML = "";
+
+        const canvas = cropper.getCroppedCanvas({
+            width: width,
+            height: height,
+            imageSmoothingQuality: 'high'
+        });
+
+        let quality = 0.95;
+        let blob;
+        let sizeKb = 0;
+
+        // ছবির সাইজ লিমিটের নিচে না আসা পর্যন্ত কোয়ালিটি কমবে [3]
+        do {
+            blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+            sizeKb = blob.size / 1024;
+            quality -= 0.05;
+        } while (sizeKb > maxKb && quality > 0.1);
+
+        const url = URL.createObjectURL(blob);
+        status.innerText = `রেডি! সাইজ: ${sizeKb.toFixed(2)} KB`;
+        result.innerHTML = `<a href="${url}" download="teletalk_resized.jpg" class="download-link">ছবিটি ডাউনলোড করুন</a>`;
+    }
+
+    // ৩. বাটন ক্লিক ইভেন্ট [4]
+    document.getElementById('photoBtn').onclick = () => {
+        if(cropper) cropper.setAspectRatio(1/1); // ছবির জন্য ৩০০:৩০০
+        resizeImage(300, 300, 100);
+    };
+
+    document.getElementById('signBtn').onclick = () => {
+        if(cropper) cropper.setAspectRatio(300/80); // স্বাক্ষরের জন্য ৩০০:৮০
+        resizeImage(300, 80, 60);
+    };
+</script>
+
+</body>
+</html>
